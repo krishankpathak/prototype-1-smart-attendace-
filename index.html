@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smart Attendance System</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #f4f4f4; }
+    h1 { margin: 20px; }
+    #threejs-container { width: 600px; height: 400px; margin: auto; }
+    table { border-collapse: collapse; width: 80%; margin: 20px auto; background: #fff; }
+    th, td { border: 1px solid #ddd; padding: 10px; }
+    th { background: #007bff; color: white; }
+    .present { background: #28a745; color: white; padding: 5px; border-radius: 5px; }
+    .absent { background: #dc3545; color: white; padding: 5px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <h1>📊 Smart Attendance System</h1>
+  <div id="threejs-container"></div>
+
+  <div>
+    <input type="text" id="name" placeholder="Student Name">
+    <input type="text" id="roll" placeholder="Roll No.">
+    <button onclick="addStudent()">Add Student</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Name</th><th>Roll</th><th>Status</th><th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="student-table"></tbody>
+  </table>
+
+  <!-- Three.js -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+  <script>
+    const API = "http://127.0.0.1:5000";
+    let students = [];
+
+    async function loadStudents() {
+      const res = await fetch(API + "/students");
+      students = await res.json();
+      renderTable();
+    }
+
+    async function addStudent() {
+      const name = document.getElementById("name").value;
+      const roll = document.getElementById("roll").value;
+      if (!name || !roll) return alert("Enter details");
+      const res = await fetch(API + "/students", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({name, roll, status:"absent"})
+      });
+      const data = await res.json();
+      students.push(data);
+      renderTable();
+    }
+
+    async function toggleStatus(id) {
+      const student = students.find(s => s.id === id);
+      const newStatus = student.status === "present" ? "absent" : "present";
+      const res = await fetch(API + "/students/" + id, {
+        method: "PUT",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({status:newStatus})
+      });
+      const data = await res.json();
+      student.status = data.status;
+      renderTable();
+    }
+
+    async function deleteStudent(id) {
+      await fetch(API + "/students/" + id, { method:"DELETE" });
+      students = students.filter(s => s.id !== id);
+      renderTable();
+    }
+
+    function renderTable() {
+      const table = document.getElementById("student-table");
+      table.innerHTML = "";
+      students.forEach(s => {
+        table.innerHTML += `
+          <tr>
+            <td>${s.id}</td>
+            <td>${s.name}</td>
+            <td>${s.roll}</td>
+            <td><span class="${s.status}">${s.status}</span></td>
+            <td>
+              <button onclick="toggleStatus(${s.id})">Toggle</button>
+              <button onclick="deleteStudent(${s.id})">Delete</button>
+            </td>
+          </tr>`;
+      });
+      updateCube();
+    }
+
+    // === 3D cube ===
+    let scene, camera, renderer, cube;
+    function init3D() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, 600/400, 0.1, 1000);
+      renderer = new THREE.WebGLRenderer();
+      renderer.setSize(600, 400);
+      document.getElementById("threejs-container").appendChild(renderer.domElement);
+      cube = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({color:0x007bff, wireframe:true}));
+      scene.add(cube);
+      camera.position.z = 3;
+      animate();
+    }
+    function animate() {
+      requestAnimationFrame(animate);
+      cube.rotation.x += 0.01;
+      cube.rotation.y += 0.01;
+      renderer.render(scene, camera);
+    }
+    function updateCube() {
+      const present = students.filter(s => s.status === "present").length;
+      const absent = students.length - present;
+      cube.scale.set(1 + present*0.2, 1 + absent*0.2, 1);
+    }
+
+    window.onload = () => { init3D(); loadStudents(); };
+  </script>
+</body>
+</html>
